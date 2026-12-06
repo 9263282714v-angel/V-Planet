@@ -9,8 +9,6 @@ window.VP = {
   vk: "https://vk.com/vplanet",
   vkWrite: "https://vk.me/vplanet",
   instagram: "https://www.instagram.com/v_planet.ru/",
-  ozon: "https://www.ozon.ru/seller/v-planet-222539/",
-  wb: "https://www.wildberries.ru/brands/v-planet",
   address: "Москва, проспект Маршала Жукова, 51",
   hours: "12:00–19:00",
   eta: "Самовывоз сегодня · СДЭК от 2 дней",

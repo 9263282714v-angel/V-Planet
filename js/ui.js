@@ -190,8 +190,7 @@
               <li><a href="about.html">О нас</a></li>
               <li><a href="b2b.html">Корпоративным клиентам</a></li>
               <li><a href="delivery.html">Доставка и самовывоз</a></li>
-              <li><a href="${VP.ozon}">Ozon</a></li>
-              <li><a href="${VP.wb}">Wildberries</a></li>
+              <li><a href="${VP.instagram}">Instagram</a></li>
             </ul>
           </div>
           <div>
