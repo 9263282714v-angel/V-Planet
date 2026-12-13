@@ -403,14 +403,17 @@
       .finally(() => clearTimeout(timeout));
   }
 
-  function initVibe() {
-    const stage = document.querySelector("[data-vibe]");
+  function initHeroBanner() {
+    const stage = document.querySelector("[data-hb]");
     if (!stage) return;
-    const slides = [...stage.querySelectorAll("[data-vibe-slide]")];
-    const bar = document.querySelector("[data-vibe-bar]");
+    const slides = [...stage.querySelectorAll("[data-hb-slide]")];
+    const dotsBox = stage.querySelector("[data-hb-dots]");
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let index = 0;
     let timer = 0;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    dotsBox.innerHTML = slides.map((_, i) => `<button type="button" data-hb-dot="${i}" aria-label="Слайд ${i + 1}"></button>`).join("");
+    const dots = [...dotsBox.querySelectorAll("button")];
 
     function show(next) {
       index = (next + slides.length) % slides.length;
@@ -418,26 +421,43 @@
         const on = i === index;
         slide.classList.toggle("is-on", on);
         slide.setAttribute("aria-hidden", on ? "false" : "true");
+        slide.querySelectorAll("img[loading=lazy]").forEach((img) => { img.loading = "eager"; });
       });
-      if (!bar || reduce) return;
-      bar.classList.remove("is-run");
-      void bar.offsetWidth;
-      bar.classList.add("is-run");
+      dots.forEach((dot, i) => {
+        dot.classList.toggle("is-on", i === index);
+        dot.setAttribute("aria-current", i === index ? "true" : "false");
+      });
     }
 
     function stop() { clearInterval(timer); }
     function start() {
       stop();
       if (reduce) return;
-      timer = setInterval(() => show(index + 1), 4400);
+      timer = setInterval(() => show(index + 1), 6500);
     }
 
     stage.addEventListener("mouseenter", stop);
     stage.addEventListener("mouseleave", start);
     stage.addEventListener("focusin", stop);
     stage.addEventListener("focusout", start);
-    document.querySelector("[data-vibe-prev]")?.addEventListener("click", () => { show(index - 1); start(); });
-    document.querySelector("[data-vibe-next]")?.addEventListener("click", () => { show(index + 1); start(); });
+    stage.querySelector("[data-hb-prev]").addEventListener("click", () => { show(index - 1); start(); });
+    stage.querySelector("[data-hb-next]").addEventListener("click", () => { show(index + 1); start(); });
+    dotsBox.addEventListener("click", (event) => {
+      const dot = event.target.closest("[data-hb-dot]");
+      if (!dot) return;
+      show(Number(dot.dataset.hbDot));
+      start();
+    });
+    let touchX = null;
+    stage.addEventListener("touchstart", (event) => { touchX = event.touches[0].clientX; stop(); }, { passive: true });
+    stage.addEventListener("touchend", (event) => {
+      if (touchX !== null) {
+        const dx = event.changedTouches[0].clientX - touchX;
+        if (Math.abs(dx) > 40) show(index + (dx < 0 ? 1 : -1));
+      }
+      touchX = null;
+      start();
+    }, { passive: true });
     show(0);
     start();
   }
@@ -648,7 +668,7 @@
     if (reviews) reviews.innerHTML = (VP.reviews || []).map(reviewCard).join("");
     const impressions = document.querySelector("[data-impressions]");
     if (impressions) impressions.innerHTML = (VP.impressions || []).map(impressionCard).join("");
-    initVibe();
+    initHeroBanner();
   }
 
   function initCatalog() {
