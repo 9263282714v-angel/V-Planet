@@ -37,26 +37,41 @@
     renderCart();
     updateCount();
   }
-  function cartItems() {
-    return loadCart().filter((item) => priced(byId[item.id]));
+  function sizeOf(product, size) {
+    return size && product && product.sizes ? product.sizes.find((s) => s.key === size) : null;
   }
-  function addToCart(id, qty) {
-    if (!priced(byId[id])) return;
+  function unitPrice(product, size) {
+    const s = sizeOf(product, size);
+    return s ? s.price : product.price;
+  }
+  function unitVolume(product, size) {
+    const s = sizeOf(product, size);
+    return s ? s.volume : product.volume;
+  }
+  function sameLine(item, id, size) {
+    return item.id === id && (item.size || "") === (size || "");
+  }
+  function cartItems() {
+    return loadCart().filter((item) => byId[item.id] && priced({ price: unitPrice(byId[item.id], item.size) }));
+  }
+  function addToCart(id, qty, size) {
+    const product = byId[id];
+    if (!product || !(unitPrice(product, size) > 0)) return;
     const items = cartItems();
-    const found = items.find((item) => item.id === id);
+    const found = items.find((item) => sameLine(item, id, size));
     if (found) found.qty += qty;
-    else items.push({ id, qty });
+    else items.push(size ? { id, qty, size } : { id, qty });
     saveCart(items);
     openCart();
   }
-  function setQty(id, qty) {
+  function setQty(id, qty, size) {
     let items = cartItems();
-    if (qty <= 0) items = items.filter((item) => item.id !== id);
-    else items = items.map((item) => (item.id === id ? { ...item, qty } : item));
+    if (qty <= 0) items = items.filter((item) => !sameLine(item, id, size));
+    else items = items.map((item) => (sameLine(item, id, size) ? { ...item, qty } : item));
     saveCart(items);
   }
   function total() {
-    return cartItems().reduce((sum, item) => sum + byId[item.id].price * item.qty, 0);
+    return cartItems().reduce((sum, item) => sum + unitPrice(byId[item.id], item.size) * item.qty, 0);
   }
   function count() {
     return cartItems().reduce((sum, item) => sum + item.qty, 0);
@@ -81,6 +96,9 @@
     const pills = options.length > 1
       ? `<div class="scents card-options" role="group" aria-label="Количество">${options.map((item) => `<button type="button" data-card-option="${item.id}" class="${item.id === product.id ? "is-on" : ""}" aria-pressed="${item.id === product.id}">${item.option}</button>`).join("")}</div>`
       : "";
+    const sizePills = product.sizes
+      ? `<div class="scents card-options" role="group" aria-label="Объём">${product.sizes.map((s) => `<button type="button" data-card-size="${s.key}" class="${s.key === "200" ? "is-on" : ""}" aria-pressed="${s.key === "200"}">${s.volume}</button>`).join("")}</div>`
+      : "";
     return `
       <article class="card">
         <a class="card-photo" href="product.html?id=${product.id}" data-card-link>
@@ -91,9 +109,10 @@
         <h3><a href="product.html?id=${product.id}" data-card-link>${product.name}</a></h3>
         <p class="card-line">${mood}</p>
         ${pills}
+        ${sizePills}
         <div class="card-price" data-card-price>${money(product.price)}</div>
         <p class="eta">${VP.eta}</p>
-        <button class="solid" type="button" data-add="${product.id}">В корзину</button>
+        <button class="solid" type="button" data-add="${product.id}"${product.sizes ? ' data-size="200"' : ""}>В корзину</button>
       </article>`;
   }
 
@@ -218,20 +237,21 @@
               <img src="${product.image || "images/logo.png"}" alt="">
               <div>
                 <b>${product.name}</b>
-                <div class="eta">${[product.format, product.volume].filter(Boolean).join(" · ")}</div>
+                <div class="eta">${[product.format, unitVolume(product, item.size)].filter(Boolean).join(" · ")}</div>
                 <div class="qty">
-                  <button type="button" data-qty="${product.id}" data-delta="-1">−</button>
+                  <button type="button" data-qty="${product.id}" data-size="${item.size || ""}" data-delta="-1">−</button>
                   <span>${item.qty}</span>
-                  <button type="button" data-qty="${product.id}" data-delta="1">+</button>
+                  <button type="button" data-qty="${product.id}" data-size="${item.size || ""}" data-delta="1">+</button>
                 </div>
-                <div>${money(product.price * item.qty)}</div>
+                <div>${money(unitPrice(product, item.size) * item.qty)}</div>
               </div>
             </div>`;
         }).join("")
       : `<p class="empty">Корзина пустая. Выберите диффузор или свечу — цена уже на плитке.</p>`;
     const orderText = items.map((item) => {
       const p = byId[item.id];
-      return `${p.name}${p.option ? ` (${p.option})` : ""} × ${item.qty} — ${money(p.price * item.qty)}`;
+      const vol = item.size ? ` (${unitVolume(p, item.size)})` : p.option ? ` (${p.option})` : "";
+      return `${p.name}${vol} × ${item.qty} — ${money(unitPrice(p, item.size) * item.qty)}`;
     }).join("\n");
     return `
       <aside class="drawer" data-drawer hidden>
@@ -477,7 +497,27 @@
     document.addEventListener("click", (event) => {
       const add = event.target.closest("[data-add]");
       if (add) {
-        addToCart(add.dataset.add, 1);
+        addToCart(add.dataset.add, 1, add.dataset.size);
+        return;
+      }
+      const sizeBtn = event.target.closest("[data-card-size]");
+      if (sizeBtn) {
+        const cardEl = sizeBtn.closest(".card");
+        const chosen = cardEl && byId[cardEl.querySelector("[data-add]").dataset.add];
+        const s = chosen && sizeOf(chosen, sizeBtn.dataset.cardSize);
+        if (!s) return;
+        cardEl.querySelectorAll("[data-card-size]").forEach((btn) => {
+          const on = btn === sizeBtn;
+          btn.classList.toggle("is-on", on);
+          btn.setAttribute("aria-pressed", String(on));
+        });
+        const metaEl = cardEl.querySelector("[data-card-meta]");
+        if (metaEl) metaEl.textContent = [chosen.format, s.volume].filter(Boolean).join(" · ");
+        const priceEl = cardEl.querySelector("[data-card-price]");
+        if (priceEl) priceEl.textContent = s.price > 0 ? money(s.price) : "Цена скоро";
+        const addBtn = cardEl.querySelector("[data-add]");
+        addBtn.dataset.size = s.key;
+        addBtn.disabled = !(s.price > 0);
         return;
       }
       const opt = event.target.closest("[data-card-option]");
@@ -511,8 +551,9 @@
       }
       const qty = event.target.closest("[data-qty]");
       if (qty) {
-        const item = cartItems().find((entry) => entry.id === qty.dataset.qty);
-        setQty(qty.dataset.qty, (item ? item.qty : 1) + Number(qty.dataset.delta));
+        const size = qty.dataset.size || "";
+        const line = cartItems().find((entry) => sameLine(entry, qty.dataset.qty, size));
+        setQty(qty.dataset.qty, (line ? line.qty : 1) + Number(qty.dataset.delta), size);
         return;
       }
       if (event.target.closest("[data-cart-open]")) openCart();
@@ -760,7 +801,7 @@
     const specRows = [...(product.specs || [])];
     if (product.lifespan) specRows.push(["Срок жизни аромата", product.lifespan]);
     if (product.coverage) specRows.push(["Площадь", product.coverage]);
-    const specs = specRows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("");
+    const specs = specRows.map(([k, v]) => `<tr><th>${k}</th><td${k === "Объём" && product.sizes ? " data-spec-volume" : ""}>${v}</td></tr>`).join("");
     const use = (product.use || []).map((line) => `<li>${line}</li>`).join("");
     const pair = byId[product.pair];
     const pairHtml = priced(pair)
@@ -786,6 +827,10 @@
     const scents = siblings.length > 1
       ? `<div class="scents" aria-label="${product.option ? "Размер" : "Аромат"}">${siblings.map((item) => `<a href="product.html?id=${item.id}"${item.id === product.id ? ' class="is-on" aria-current="true"' : ""}>${item.option || item.scent || item.name}</a>`).join("")}</div>`
       : "";
+    const defaultSize = product.sizes ? product.sizes.find((s) => s.key === "200") || product.sizes[0] : null;
+    const sizePicker = product.sizes
+      ? `<div class="scents" role="group" aria-label="Объём">${product.sizes.map((s) => `<button type="button" data-size-pick="${s.key}" class="${s === defaultSize ? "is-on" : ""}" aria-pressed="${s === defaultSize}">${s.volume}</button>`).join("")}</div>`
+      : "";
     const groupTitle = {
       "diffuser-200": `Аромадиффузор с палочками ${product.name}, 200 мл — V-PLANET`,
       "glass-250": `Ароматическая свеча в стакане ${product.name}, 250 мл — V-PLANET`,
@@ -809,8 +854,9 @@
           <p class="kicker">${[catLabel(product.category), product.format, product.volume, (product.moods || []).map(moodLabel).filter(Boolean).join(" · ")].filter(Boolean).join(" · ")}</p>
           <h1>${product.name}</h1>
           ${scents}
+          ${sizePicker}
           ${product.lead ? `<p class="lead">${product.lead}</p>` : ""}
-          ${canBuy ? `<div class="price-lg">${money(product.price)}</div><p class="eta">${VP.eta}</p>
+          ${canBuy ? `<div class="price-lg" data-price>${money(defaultSize ? defaultSize.price : product.price)}</div><p class="eta">${VP.eta}</p>
           <div style="margin-top:16px">
             <span class="qty">
               <button type="button" data-local-qty="-1">−</button>
@@ -833,13 +879,31 @@
         <div class="grid">${related.map(card).join("")}</div>
       </section>` : ""}`;
     let qty = 1;
+    let size = defaultSize ? defaultSize.key : "";
     root.addEventListener("click", (event) => {
+      const pick = event.target.closest("[data-size-pick]");
+      if (pick) {
+        size = pick.dataset.sizePick;
+        const s = sizeOf(product, size);
+        root.querySelectorAll("[data-size-pick]").forEach((btn) => {
+          const on = btn === pick;
+          btn.classList.toggle("is-on", on);
+          btn.setAttribute("aria-pressed", String(on));
+        });
+        const ready = s.price > 0;
+        const priceEl = root.querySelector("[data-price]");
+        priceEl.textContent = ready ? money(s.price) : "Цена скоро";
+        root.querySelector("[data-add-qty]").disabled = !ready;
+        const volEl = root.querySelector("[data-spec-volume]");
+        if (volEl) volEl.textContent = s.volume;
+        return;
+      }
       const step = event.target.closest("[data-local-qty]");
       if (step) {
         qty = Math.max(1, qty + Number(step.dataset.localQty));
         root.querySelector("[data-local]").textContent = String(qty);
       }
-      if (event.target.closest("[data-add-qty]")) addToCart(product.id, qty);
+      if (event.target.closest("[data-add-qty]")) addToCart(product.id, qty, size);
       const thumb = event.target.closest("[data-photo]");
       const main = root.querySelector("[data-main-photo]");
       if (thumb && main) main.src = thumb.dataset.photo;

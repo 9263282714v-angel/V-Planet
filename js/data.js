@@ -1960,6 +1960,7 @@ window.VP = {
 };
 
 (function markWorlds(vp) {
+  vp.diffuserPrices = { "100": 0, "500": 0 };
   vp.products.forEach((product) => {
     if (product.category === "diffuser" && typeof product.price === "number") product.world = "diffuser";
     if (product.category === "candle" && /стакан|банка/i.test(product.format || "")) product.world = "glass";
@@ -1968,6 +1969,11 @@ window.VP = {
     if (product.world === "glass" && product.volume === "350 мл") product.group = "glass-350";
     if (product.world === "glass" && product.volume === "100 мл") product.group = "jar-100";
     if (product.group === "diffuser-200") {
+      product.sizes = [
+        { key: "100", volume: "100 мл", price: vp.diffuserPrices["100"] },
+        { key: "200", volume: "200 мл", price: product.price },
+        { key: "500", volume: "500 мл", price: vp.diffuserPrices["500"] }
+      ];
       product.format = "Аромадиффузор с палочками";
       product.imageAlt = "аромадиффузор " + product.name + " с палочками";
     }
